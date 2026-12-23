@@ -129,18 +129,28 @@ Lọc trong Wireshark bằng `tcp.port == 8000`. Có thể quan sát kết nối
 
 ## Tuần 3: Cloud, TLS và phân tích mạng
 
+Service Render đã deploy và được xác minh ngày **2026-12-23**:
+
+- App: `https://tcp-tahoe-reno-demo.onrender.com`
+- Health: `https://tcp-tahoe-reno-demo.onrender.com/health`
+- API: `POST https://tcp-tahoe-reno-demo.onrender.com/api/simulate`
+- Plan: Render Free; service có thể spin down khi idle.
+- `GET /health` trả HTTP 200 và `{"status":"ok"}`.
+- `POST /api/simulate` với `packet_count=100`, `seed=7`, `single-loss` trả HTTP 200; Tahoe/Reno đều có 1500 ms, 0.5333 Mbit/s, 1 retransmission, 0 timeout.
+- Gửi `packet_count=999999` trả HTTP 422 với JSON `detail` báo giới hạn tối đa 500; response có `x-render-origin-server: uvicorn`.
+
 ### Câu 10 — DNS công khai
 
-Sau khi deploy thành công, thay `<service>.onrender.com` bằng hostname thực:
+Đo bằng `Resolve-DnsName tcp-tahoe-reno-demo.onrender.com -Type A` trên Windows ngày 2026-12-23:
 
-```bash
-dig <service>.onrender.com A
-dig <service>.onrender.com CNAME
+```text
+tcp-tahoe-reno-demo.onrender.com  CNAME  TTL 41
+gcp-us-west1-1.origin.onrender.com  CNAME  TTL 41
+gcp-us-west1-1.origin.onrender.com.cdn.cloudflare.net  A  TTL 253  216.24.57.18
+gcp-us-west1-1.origin.onrender.com.cdn.cloudflare.net  A  TTL 253  216.24.57.16
 ```
 
-Ghi record, TTL và thời điểm đo. IP public thường thuộc edge/proxy của nền tảng chứ không phải IP private của container; chỉ kết luận sau khi kiểm tra kết quả DNS/ASN thực tế.
-
-**Bằng chứng thực tế cần thêm:** URL Render, output `dig` và thông tin xác định IP.
+Đây là hostname/IP edge CDN/proxy (Cloudflare/Render), không phải địa chỉ private container. DNS thay đổi theo thời gian/vị trí; chạy lại `dig`/`Resolve-DnsName` để lấy kết quả tại thời điểm nộp.
 
 ### Câu 11 — TLS và ALPN
 
@@ -148,7 +158,7 @@ Ghi record, TTL và thời điểm đo. IP public thường thuộc edge/proxy c
 curl -v https://<service>.onrender.com/health
 ```
 
-Ghi phiên bản TLS, cipher, chứng chỉ/CA, thời hạn và ALPN đúng như output. Với kết nối mới thông thường, TCP handshake tốn khoảng 1 RTT và TLS 1.3 handshake thêm khoảng 1 RTT trước HTTP; session resumption, TLS early data và cách đo có thể làm thay đổi diễn giải. Không ghi giá trị dự kiến thay cho output thực.
+Đo bằng Python `ssl` đã xác thực certificate ngày 2026-12-23: TLS 1.3, cipher `TLS_AES_256_GCM_SHA384`, ALPN `h2`, subject CN `onrender.com`, issuer Google Trust Services `WE1`, hiệu lực `2026-11-19 21:53:13 GMT` đến `2027-02-17 22:53:10 GMT`. `curl.exe -v` trên Windows Schannel thương lượng HTTP/1.1 trong lần gọi curl; ALPN phụ thuộc client/proxy. Với kết nối mới thông thường, TCP handshake tốn khoảng 1 RTT và TLS 1.3 handshake thêm khoảng 1 RTT trước HTTP; session resumption, TLS early data và cách đo có thể làm thay đổi diễn giải.
 
 ### Câu 12 — CORS trên Cloud
 
@@ -160,13 +170,20 @@ Nếu UI và API cùng được phục vụ bởi một Web Service/hostname nh�
 curl -o /dev/null -s -w 'dns=%{time_namelookup} connect=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total}\n' https://<service>.onrender.com/health
 ```
 
-Chạy một lần sau thời gian idle và lần nữa ngay sau đó; lưu cả hai output. Các trường là thời gian tích lũy từ lúc bắt đầu. Ước lượng pha: DNS = `namelookup`; TCP = `connect - namelookup`; TLS = `appconnect - connect`; chờ response sau TLS xấp xỉ `starttransfer - appconnect`. Cold start thường ảnh hưởng thời gian server phản hồi, nhưng phải kết luận dựa trên số đo.
+Đo hai request warm ngày 2026-12-23 trên Windows; các trường là giây tích lũy từ lúc bắt đầu:
+
+```text
+sample 1: dns=0.047585 connect=0.136643 tls=0.481042 ttfb=0.811678 total=0.811865 http=200
+sample 2: dns=0.039875 connect=0.205246 tls=0.457379 ttfb=0.694719 total=0.694882 http=200
+```
+
+Ước lượng pha từ sample 1: DNS 0.047585 s; TCP `connect - namelookup` = 0.089058 s; TLS `appconnect - connect` = 0.344399 s; chờ response sau TLS `starttransfer - appconnect` = 0.330636 s. Sample 2: DNS 0.039875 s; TCP 0.165371 s; TLS 0.252133 s; sau TLS 0.237340 s. Đây là hai mẫu warm, không đại diện cold start. Khi mở URL sau idle, Render hiển thị trang spin-up; cần đo lại cold request cùng output để so sánh định lượng.
 
 ### Câu 14 — Giới hạn và nguồn lỗi
 
 `packet_count` tối đa 500; request vượt giới hạn trả 422 từ FastAPI/Pydantic, thường có body JSON `detail`. Lỗi từ edge/proxy có thể là 413/502/504 và có định dạng/header khác, nhưng cần đối chiếu response headers/body với log Render để xác định nguồn. Không khẳng định lỗi proxy nếu chưa thu được bằng chứng.
 
-**Bằng chứng thực tế cần thêm:** `curl -i` với request hợp lệ/vượt ngưỡng và log dịch vụ tại cùng thời điểm.
+Request vượt ngưỡng thật đã trả 422 JSON từ FastAPI; header gồm `Content-Type: application/json`, `Server: cloudflare` và `x-render-origin-server: uvicorn`. Lỗi này do ứng dụng validation. Chưa lưu log dashboard cùng thời điểm; lỗi 502/504/413 từ proxy cần được thử nghiệm riêng nếu muốn phân tích.
 
 ### Câu 15 — Bắt gói khi gọi Cloud
 
@@ -180,7 +197,8 @@ Trong Wireshark, lọc DNS và TLS ClientHello/ServerHello; ghi SNI nếu captur
 
 ## Tình trạng bằng chứng cần hoàn tất
 
-- [ ] Tuần 1: output HTTP hợp lệ/lỗi và listener; nếu cần, ảnh thí nghiệm CORS.
+- [ ] Tuần 1: lưu output HTTP raw và listener; nếu cần, ảnh thí nghiệm CORS.
 - [ ] Tuần 2: build/run Docker; network inspect; capture `network/week2.pcapng`.
-- [ ] Tuần 3: URL Render/health, DNS/TLS/đo cold-vs-warm; capture `network/week3.pcapng`.
+- [x] Tuần 3: URL Render/health, DNS, TLS, API hợp lệ và validation đã được xác minh.
+- [ ] Tuần 3: đo cold-vs-warm có thời gian cold cụ thể; capture `network/week3.pcapng`.
 - [ ] Không thay các mục checklist bằng output ước đoán hoặc output mẫu.

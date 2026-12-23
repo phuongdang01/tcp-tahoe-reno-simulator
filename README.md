@@ -32,6 +32,14 @@ python -m unittest discover -s tests -v
 
 ## Chạy demo
 
+### Demo cloud
+
+- Ứng dụng: <https://tcp-tahoe-reno-demo.onrender.com>
+- Health check: <https://tcp-tahoe-reno-demo.onrender.com/health>
+- OpenAPI: <https://tcp-tahoe-reno-demo.onrender.com/docs>
+
+Service đang dùng Render Free; có thể sleep khi không hoạt động và request đầu sau thời gian idle có thể chậm. URL được xác minh bằng health check và POST mô phỏng thành công ngày 2026-12-23.
+
 ### Chạy ứng dụng web trên Windows
 
 ```powershell
@@ -66,7 +74,7 @@ Các tham số có giới hạn đầu vào để tránh yêu cầu tạo mô ph
 
 ### Triển khai lên Render
 
-Đẩy mã nguồn lên GitHub, tạo Web Service từ repository, chọn Docker và để Render đọc cấu hình `render.yaml`. Blueprint chọn `plan: free`; cần kiểm tra giới hạn và chính sách hiện hành của Render trước buổi demo. Gói miễn phí có thể sleep khi idle/cold start và tài nguyên hạn chế. Health check là `/health`; ứng dụng tự lắng nghe cổng do nền tảng cấp qua biến `PORT`. Không cần khai báo secret cho mô hình mô phỏng. Sau khi deploy, kiểm tra URL service và URL `/health`, rồi mở trang gốc để chạy thử kịch bản. Lần deploy thực tế cần tài khoản GitHub/Render và repository được kết nối; cấu hình trong repo không tự tạo tài nguyên cloud.
+Mã nguồn được lưu tại <https://github.com/phuongdang01/tcp-tahoe-reno-simulator>. Tạo Web Service từ repository, chọn Docker và để Render đọc cấu hình `render.yaml`. Blueprint chọn `plan: free`; cần kiểm tra giới hạn và chính sách hiện hành của Render trước buổi demo. Gói miễn phí có thể sleep khi idle/cold start và tài nguyên hạn chế. Health check là `/health`; ứng dụng tự lắng nghe cổng do nền tảng cấp qua biến `PORT`. Không cần khai báo secret cho mô hình mô phỏng. Service demo hiện chạy tại <https://tcp-tahoe-reno-demo.onrender.com>; health check tại <https://tcp-tahoe-reno-demo.onrender.com/health>. URL đã được kiểm tra bằng request thật ngày 2026-12-23. Cập nhật sau này được đồng bộ từ Blueprint và có thể thay đổi tài nguyên/chi phí; giữ `plan: free` nếu không chủ định nâng cấp.
 
 Chạy một lượt Reno, mất một gói có chủ đích:
 
