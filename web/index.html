@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101923" />
+    <title>Mô phỏng TCP Tahoe & Reno</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="TCP Lab trang chủ">
+        <span class="brand-mark">T</span>
+        <span>TCP<span class="brand-muted">LAB</span></span>
+      </a>
+      <div class="topbar-meta"><span class="status-dot"></span> MÔ PHỎNG SỰ KIỆN RỜI RẠC</div>
+    </header>
+
+    <main class="layout">
+      <section class="intro">
+        <p class="eyebrow">MẠNG MÁY TÍNH · ĐỒ ÁN MÔ PHỎNG</p>
+        <h1>TCP Tahoe <span>&</span> Reno</h1>
+        <p class="intro-copy">Quan sát cửa sổ tắc nghẽn phản ứng thế nào trước mất gói, duplicate ACK và timeout.</p>
+      </section>
+
+      <section class="workspace">
+        <aside class="panel controls">
+          <div class="panel-heading">
+            <div><p class="eyebrow">THIẾT LẬP</p><h2>Kịch bản mô phỏng</h2></div>
+            <span class="step-badge">01</span>
+          </div>
+          <form id="simulation-form">
+            <label class="field-label" for="algorithm">Thuật toán</label>
+            <select id="algorithm" name="algorithm">
+              <option value="compare">So sánh Tahoe & Reno</option>
+              <option value="tahoe">TCP Tahoe</option>
+              <option value="reno">TCP Reno</option>
+            </select>
+
+            <label class="field-label" for="scenario">Kịch bản kênh</label>
+            <select id="scenario" name="scenario">
+              <option value="clean">Kênh sạch</option>
+              <option value="single-loss" selected>Mất một gói</option>
+              <option value="burst-loss">Mất cụm gói</option>
+              <option value="random">Mất ngẫu nhiên</option>
+            </select>
+
+            <div class="field-grid">
+              <div>
+                <label class="field-label" for="packet_count">Số segment</label>
+                <input id="packet_count" name="packet_count" type="number" min="1" max="500" value="100" />
+              </div>
+              <div>
+                <label class="field-label" for="seed">Seed</label>
+                <input id="seed" name="seed" type="number" min="0" value="7" />
+              </div>
+              <div>
+                <label class="field-label" for="one_way_delay_ms">Trễ một chiều (ms)</label>
+                <input id="one_way_delay_ms" name="one_way_delay_ms" type="number" min="0" value="50" />
+              </div>
+              <div>
+                <label class="field-label" for="rto_ms">RTO (ms)</label>
+                <input id="rto_ms" name="rto_ms" type="number" min="1" value="500" />
+              </div>
+            </div>
+
+            <div id="random-options" class="field-grid random-options" hidden>
+              <div>
+                <label class="field-label" for="data_loss_probability">Mất DATA (0–0.5)</label>
+                <input id="data_loss_probability" name="data_loss_probability" type="number" min="0" max="0.5" step="0.01" value="0.08" />
+              </div>
+              <div>
+                <label class="field-label" for="ack_loss_probability">Mất ACK (0–0.5)</label>
+                <input id="ack_loss_probability" name="ack_loss_probability" type="number" min="0" max="0.5" step="0.01" value="0" />
+              </div>
+            </div>
+
+            <button id="run-button" class="run-button" type="submit">
+              <span>Chạy mô phỏng</span><span aria-hidden="true">→</span>
+            </button>
+            <p id="form-error" class="form-error" role="alert" hidden></p>
+          </form>
+          <div class="model-note">
+            <span class="note-icon">i</span>
+            <p>Đây là mô hình ở tầng ứng dụng; thời gian mô phỏng không phải thời gian truyền thực.</p>
+          </div>
+        </aside>
+
+        <section class="results-column">
+          <section class="metric-grid" aria-label="Chỉ số mô phỏng">
+            <article class="metric-card"><span>GOODPUT</span><strong id="metric-goodput">—</strong><small>Mbit/s</small></article>
+            <article class="metric-card"><span>THỜI GIAN</span><strong id="metric-time">—</strong><small>mili giây mô phỏng</small></article>
+            <article class="metric-card"><span>TRUYỀN LẠI</span><strong id="metric-retransmissions">—</strong><small id="retransmissions-note">segment được gửi lại</small></article>
+            <article class="metric-card"><span>TIMEOUT</span><strong id="metric-timeouts">—</strong><small id="timeouts-note">lần hết hạn RTO</small></article>
+          </section>
+
+          <section class="panel chart-panel">
+            <div class="panel-heading chart-heading">
+              <div><p class="eyebrow">DIỄN BIẾN THEO THỜI GIAN</p><h2>Cửa sổ tắc nghẽn</h2></div>
+              <div class="legend">
+                <span><i class="legend-dot tahoe"></i>Tahoe cwnd</span>
+                <span><i class="legend-dot tahoe threshold"></i>Tahoe ssthresh</span>
+                <span><i class="legend-dot reno"></i>Reno cwnd</span>
+                <span><i class="legend-dot reno threshold"></i>Reno ssthresh</span>
+              </div>
+            </div>
+            <div class="chart-wrap">
+              <svg id="cwnd-chart" viewBox="0 0 900 300" role="img" aria-label="Đồ thị cửa sổ tắc nghẽn theo thời gian">
+                <text x="450" y="150" text-anchor="middle" class="chart-empty">Chạy mô phỏng để xem đồ thị</text>
+              </svg>
+            </div>
+            <div class="axis-labels"><span>Thời gian mô phỏng (ms)</span><span>cwnd (segment)</span></div>
+          </section>
+
+          <section class="panel events-panel">
+            <div class="panel-heading events-heading">
+              <div><p class="eyebrow">DẤU VẾT GIAO THỨC</p><h2>Sự kiện mô phỏng</h2></div>
+              <span id="event-count" class="event-count">Chưa có dữ liệu</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Thời gian</th><th>Thuật toán</th><th>Sự kiện</th><th>Seq / ACK</th><th>cwnd</th><th>ssthresh</th></tr></thead>
+                <tbody id="events-body"><tr><td class="empty-row" colspan="6">Nhật ký sự kiện sẽ xuất hiện sau khi chạy mô phỏng.</td></tr></tbody>
+              </table>
+            </div>
+            <button id="more-events" class="more-button" type="button" hidden>Xem thêm sự kiện</button>
+          </section>
+        </section>
+      </section>
+    </main>
+    <footer><span>TCP LAB</span><span>ACK tích lũy · Fast Retransmit · RTO</span></footer>
+    <script src="/static/app.js" defer></script>
+  </body>
+</html>

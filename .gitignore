@@ -1,0 +1,16 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+.pytest_cache/
+.coverage
+htmlcov/
+.vscode/
+Báo cáo.docx
+*.pdf
+image (6).png
+results/*.csv
+results/plots/*.png

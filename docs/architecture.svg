@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="650" viewBox="0 0 1180 650" role="img" aria-labelledby="title description">
+  <title id="title">Kiến trúc demo mô phỏng TCP Tahoe và Reno</title>
+  <desc id="description">Trình duyệt gửi HTTPS đến edge Render hoặc HTTP qua cổng Docker tới một container duy nhất, nơi FastAPI phục vụ giao diện và API gọi mô phỏng sự kiện rời rạc.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#42657a"/>
+    </marker>
+    <marker id="arrowGreen" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#158a7c"/>
+    </marker>
+    <style>
+      .bg { fill: #f5f8fa; }
+      .box { fill: #fff; stroke: #b7c8d1; stroke-width: 2; rx: 14; }
+      .cloud { fill: #eef5fb; stroke: #86a9c1; stroke-width: 2; rx: 18; }
+      .sim { fill: #e8f7f4; stroke: #62b9a9; stroke-width: 2; rx: 12; }
+      .title { fill: #172b3a; font: 700 21px "Segoe UI", Arial, sans-serif; }
+      .label { fill: #244253; font: 600 16px "Segoe UI", Arial, sans-serif; }
+      .small { fill: #587080; font: 13px "Segoe UI", Arial, sans-serif; }
+      .tag { fill: #34566a; font: 600 12px Consolas, monospace; }
+      .line { stroke: #42657a; stroke-width: 3; fill: none; marker-end: url(#arrow); }
+      .response { stroke: #8499a5; stroke-width: 2; stroke-dasharray: 7 6; fill: none; marker-end: url(#arrow); }
+      .inner { stroke: #158a7c; stroke-width: 2.5; fill: none; marker-end: url(#arrowGreen); }
+      .note { fill: #7d4a20; font: 600 13px "Segoe UI", Arial, sans-serif; }
+    </style>
+  </defs>
+  <rect class="bg" width="1180" height="650"/>
+  <text class="title" x="48" y="52">Kiến trúc demo TCP Tahoe / Reno</text>
+  <text class="small" x="48" y="78">UI và API cùng origin; các packet trong mô hình là sự kiện nội bộ, không phải TCP segment trên mạng.</text>
+
+  <rect class="box" x="55" y="208" width="230" height="150"/>
+  <text class="label" x="170" y="246" text-anchor="middle">Trình duyệt</text>
+  <text class="small" x="170" y="276" text-anchor="middle">HTML / CSS / JavaScript</text>
+  <text class="small" x="170" y="300" text-anchor="middle">Biểu đồ cwnd / ssthresh</text>
+  <text class="small" x="170" y="324" text-anchor="middle">Bảng sự kiện mô phỏng</text>
+
+  <rect class="cloud" x="385" y="115" width="720" height="390"/>
+  <text class="label" x="745" y="151" text-anchor="middle">Docker / Render service: tcp-lab</text>
+  <text class="small" x="745" y="174" text-anchor="middle">Một container, một origin — không có frontend/backend service tách rời</text>
+
+  <rect class="box" x="430" y="220" width="260" height="165"/>
+  <text class="label" x="560" y="257" text-anchor="middle">FastAPI + Uvicorn</text>
+  <text class="tag" x="560" y="286" text-anchor="middle">GET /health</text>
+  <text class="tag" x="560" y="310" text-anchor="middle">POST /api/simulate</text>
+  <text class="tag" x="560" y="334" text-anchor="middle">GET /docs</text>
+  <text class="small" x="560" y="360" text-anchor="middle">0.0.0.0 : PORT (mặc định 8000)</text>
+
+  <rect class="sim" x="790" y="205" width="260" height="205"/>
+  <text class="label" x="920" y="242" text-anchor="middle">ccsim</text>
+  <text class="small" x="920" y="274" text-anchor="middle">Discrete-event scheduler</text>
+  <text class="small" x="920" y="301" text-anchor="middle">Tahoe / Reno congestion control</text>
+  <text class="small" x="920" y="328" text-anchor="middle">Receiver + cumulative ACK</text>
+  <text class="small" x="920" y="355" text-anchor="middle">Channel delay / loss / jitter</text>
+  <text class="note" x="920" y="385" text-anchor="middle">Không tạo socket TCP cho packet giả lập</text>
+
+  <path class="line" d="M285 255 C330 255 355 255 425 255"/>
+  <text class="tag" x="350" y="237" text-anchor="middle">Local HTTP :8080 → :8000</text>
+  <path class="response" d="M430 350 C365 382 335 382 285 326"/>
+  <text class="tag" x="352" y="397" text-anchor="middle">HTTP response / JSON</text>
+
+  <path class="inner" d="M690 282 L782 282"/>
+  <text class="tag" x="737" y="263" text-anchor="middle">Python call</text>
+  <path class="response" d="M790 344 L698 344"/>
+  <text class="tag" x="744" y="370" text-anchor="middle">metrics + event rows</text>
+
+  <rect class="box" x="430" y="435" width="620" height="48"/>
+  <text class="small" x="740" y="465" text-anchor="middle">Cloud ingress: HTTPS :443 → Render proxy → container :PORT (URL chỉ có sau khi deploy thật)</text>
+
+  <rect class="box" x="55" y="525" width="1050" height="75"/>
+  <text class="label" x="80" y="555">Lưu ý tầng mạng</text>
+  <text class="small" x="80" y="580">HTTP/TCP giữa browser và service là traffic thật có thể capture. DATA/ACK, loss, RTO, cwnd bên trong ccsim là sự kiện mô phỏng nội bộ.</text>
+</svg>
