@@ -66,7 +66,7 @@ Các tham số có giới hạn đầu vào để tránh yêu cầu tạo mô ph
 
 ### Triển khai lên Render
 
-Đẩy mã nguồn lên GitHub, tạo Web Service từ repository, chọn Docker và để Render đọc cấu hình `render.yaml`. Health check là `/health`; ứng dụng tự lắng nghe cổng do nền tảng cấp qua biến `PORT`. Không cần khai báo secret cho mô hình mô phỏng. Sau khi deploy, kiểm tra URL service và URL `/health`, rồi mở trang gốc để chạy thử kịch bản. Lần deploy thực tế cần tài khoản GitHub/Render và repository được kết nối; cấu hình trong repo không tự tạo tài nguyên cloud.
+Đẩy mã nguồn lên GitHub, tạo Web Service từ repository, chọn Docker và để Render đọc cấu hình `render.yaml`. Blueprint chọn `plan: free`; cần kiểm tra giới hạn và chính sách hiện hành của Render trước buổi demo. Gói miễn phí có thể sleep khi idle/cold start và tài nguyên hạn chế. Health check là `/health`; ứng dụng tự lắng nghe cổng do nền tảng cấp qua biến `PORT`. Không cần khai báo secret cho mô hình mô phỏng. Sau khi deploy, kiểm tra URL service và URL `/health`, rồi mở trang gốc để chạy thử kịch bản. Lần deploy thực tế cần tài khoản GitHub/Render và repository được kết nối; cấu hình trong repo không tự tạo tài nguyên cloud.
 
 Chạy một lượt Reno, mất một gói có chủ đích:
 

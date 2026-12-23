@@ -2,6 +2,7 @@ services:
   - type: web
     name: tcp-tahoe-reno-demo
     runtime: docker
+    plan: free
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /health
