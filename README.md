@@ -97,7 +97,6 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/simulate -ContentT
 ## Tài liệu
 
 - [NETWORK.md](NETWORK.md) — phân tích mạng và bằng chứng.
-- [docs/report.md](docs/report.md) — báo cáo.
 - [docs/demo-script.md](docs/demo-script.md) — kịch bản bảo vệ.
 - [results/summary.csv](results/summary.csv) — kết quả benchmark.
 
