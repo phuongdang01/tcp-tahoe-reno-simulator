@@ -1,15 +1,15 @@
 # Tự đánh giá cá nhân
 
-> Mỗi thành viên tự viết và thay nội dung trong ngoặc vuông bằng đóng góp có thể kiểm chứng của mình. Không giữ lại ví dụ nếu không đúng với công việc thực tế.
+**Họ tên / mã sinh viên:** [tự điền]
 
-**Họ tên / mã sinh viên:** [điền thông tin]
+Em thực hiện đồ án TCP Tahoe và Reno theo hình thức cá nhân, tự chịu trách nhiệm về việc hoàn thiện và kiểm tra sản phẩm. Phạm vi công việc gồm lõi mô phỏng sự kiện rời rạc cho Tahoe/Reno, API và giao diện web, kiểm thử, đóng gói Docker, triển khai Render, benchmark và tài liệu hướng dẫn. Các phần có thể đối chiếu gồm mã nguồn trong `ccsim/` và `web/`, kiểm thử trong `tests/`, cấu hình Docker/Render, kết quả trong `results/`, cùng `README.md`, `NETWORK.md` và sơ đồ kiến trúc.
 
-Trong đồ án TCP Tahoe và Reno, phần việc em trực tiếp thực hiện là [mô tả module, tính năng hoặc tài liệu cụ thể]. Em đã đóng góp vào [thiết kế lõi mô phỏng / API / giao diện / kiểm thử / Docker / phân tích mạng / báo cáo], với bằng chứng tương ứng là [đường dẫn file, test, commit hoặc capture].
+Khó khăn kỹ thuật đáng kể là chuẩn bị môi trường Docker trên Windows khi WSL2 chưa hoạt động, sau đó xử lý lần build đầu bị lỗi tải dependency. Em đã bật virtualization và các Windows features cần thiết, chạy Docker Desktop/WSL, build lại image thành công và khởi động ứng dụng bằng Docker Compose. Em kiểm tra `/health` nhận `{"status":"ok"}` và API local trả phản hồi thành công cho cấu hình hợp lệ, đồng thời trả HTTP 422 khi `packet_count` vượt giới hạn.
 
-Khó khăn kỹ thuật lớn nhất của em là [mô tả vấn đề]. Em xử lý bằng cách [cách điều tra và giải pháp], sau đó xác nhận kết quả qua [test hoặc phép đo cụ thể]. Qua dự án, em hiểu rõ hơn [Slow Start, Congestion Avoidance, ACK tích lũy, Fast Retransmit/Fast Recovery, timeout, HTTP, Docker networking hoặc nội dung phù hợp].
+Qua đồ án, em hiểu rõ hơn về Slow Start, Congestion Avoidance, ACK tích lũy, Fast Retransmit, phản ứng Fast Recovery của Reno, cách Tahoe giảm `cwnd`, và việc cả hai thuật toán quay lại `cwnd = 1` khi timeout. Em cũng phân biệt được các sự kiện gói tin bên trong mô phỏng với lưu lượng HTTP/TCP thật giữa trình duyệt và ứng dụng.
 
-Một giới hạn em nhận thấy trong phần việc của mình/dự án là [giới hạn đã quan sát]. Nếu có thêm thời gian, em sẽ [cải tiến cụ thể] và đánh giá bằng [phép đo/test].
+Giới hạn còn lại là các packet capture gốc chỉ được lưu cục bộ, chưa công khai vì chứa định danh request và thông tin IP/MAC của mạng nội bộ. Phép đo sau idle có dấu hiệu phù hợp với cold start nhưng chưa xác nhận tuyệt đối service đã spin down. Nếu có thêm thời gian, em sẽ tiếp tục đo cold-vs-warm có kiểm soát và chạy lại toàn bộ unit tests trước khi nộp.
 
-**Đóng góp của thành viên khác / phân chia công việc:** [ghi trung thực theo thực tế nhóm].
+**Phân chia công việc:** Không áp dụng — đây là đồ án cá nhân.
 
-**Công cụ AI (nếu có):** [nêu công cụ và phạm vi hỗ trợ thực tế; ví dụ gợi ý cấu trúc, giải thích lỗi hoặc hỗ trợ soạn tài liệu]. Em đã tự kiểm tra phần việc của mình bằng [test, đọc mã, chạy demo hoặc nguồn tham khảo]. Nếu không sử dụng AI, ghi rõ điều đó.
+**Công cụ AI:** Em có sử dụng trợ lý AI để hỗ trợ triển khai/chỉnh sửa mã nguồn, giải thích lỗi môi trường và Docker, cũng như soạn thảo tài liệu. Em kiểm tra lại sản phẩm bằng cách chạy unit tests, benchmark, build/chạy Docker Compose, gọi health check và thử API với dữ liệu hợp lệ cũng như vượt giới hạn.

@@ -1,0 +1,7 @@
+algorithm,scenario,seed,packets,completion_time_ms,goodput_mbps,retransmissions,timeouts,csv
+tahoe,clean,7,100,900,0.8889,0,0,results\tahoe_clean.csv
+reno,clean,7,100,900,0.8889,0,0,results\reno_clean.csv
+tahoe,single-loss,7,100,1500,0.5333,1,0,results\tahoe_single-loss.csv
+reno,single-loss,7,100,1500,0.5333,1,0,results\reno_single-loss.csv
+tahoe,burst-loss,7,100,2800,0.2857,3,2,results\tahoe_burst-loss.csv
+reno,burst-loss,7,100,2800,0.2857,3,2,results\reno_burst-loss.csv

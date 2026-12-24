@@ -1,147 +1,152 @@
-# NETWORK.md — Phân tích mạng cho TCP Tahoe & Reno
+# NETWORK.md — Phân tích mạng cho TCP Tahoe & Reno (T6)
 
-Tài liệu này ghi nhận đường đi của request web thực tế và phân biệt nó với các sự kiện TCP được mô phỏng trong `ccsim`. Điền output và ảnh chụp tại các mục bằng chứng trước khi nộp; không xem nội dung hướng dẫn/lệnh mẫu là bằng chứng đã đo.
+## Khái niệm cơ bản
 
-## Kiến trúc đang triển khai
+- **cwnd** (congestion window, cửa sổ tắc nghẽn): giới hạn do bên gửi tự đặt cho lượng dữ liệu đã gửi nhưng chưa được ACK. Ví dụ `cwnd = 4` thì tối đa 4 segment đang trên đường. cwnd lớn thì gửi nhanh hơn, thấy mất gói thì giảm.
+- **ssthresh**: ngưỡng chuyển pha. Khi `cwnd < ssthresh` là **Slow Start**, mỗi ACK mới tăng 1 (xấp xỉ gấp đôi mỗi RTT). Khi `cwnd >= ssthresh` là **Congestion Avoidance**, mỗi ACK mới tăng `1/cwnd` (khoảng 1 segment mỗi RTT).
+- **Hai dấu hiệu mất gói:** nhận 3 ACK lặp (duplicate ACK), hoặc hết thời gian chờ RTO (timeout).
+- **Tahoe và Reno** là hai thuật toán điều khiển tắc nghẽn của TCP, khác nhau ở cách xử lý khi nhận 3 ACK lặp.
 
-Web UI và FastAPI được phục vụ từ **cùng một tiến trình/container** (`tcp-lab`), cùng origin. Trên máy local, Compose publish `HOST_PORT` (mặc định 8080) tới cổng 8000 trong container. Trên Render, proxy HTTPS của nền tảng chuyển request tới cổng được truyền qua `PORT`.
+| Sự kiện | Tahoe | Reno |
+|---|---|---|
+| 3 ACK lặp | Truyền lại ngay, `ssthresh = max(cwnd/2, 2)`, `cwnd = 1`, Slow Start lại | Truyền lại ngay, `ssthresh = max(cwnd/2, 2)`, `cwnd = ssthresh + 3`, vào Fast Recovery; có ACK mới thì `cwnd = ssthresh` |
+| Timeout | `ssthresh = max(cwnd/2, 2)`, `cwnd = 1` | Giống Tahoe |
 
-Trình duyệt gửi `POST /api/simulate` qua HTTP(S). FastAPI chuyển JSON thành `SimulationConfig`, rồi chạy bộ lập lịch sự kiện rời rạc trong tiến trình. Các gói DATA, ACK, mất gói và timer trong mô hình là **sự kiện dữ liệu nội bộ**, không phải các TCP segment thực được đưa lên mạng. Không có service frontend/backend tách rời, Nginx hay Docker DNS giữa hai service trong cấu hình hiện tại.
+Trong mô phỏng này, cwnd tính theo số segment.
 
-## Tuần 1: Web app mô phỏng, API và HTTP
+## Kiến trúc
 
-### Câu 1 — HTTP request và cổng lắng nghe
+Web UI và FastAPI chạy trong cùng một container (`tcp-lab`), cùng origin. Compose publish cổng host 8080 (mặc định) tới cổng 8000 trong container. Trên Render, proxy HTTPS chuyển request tới cổng truyền qua `PORT`.
 
-Chạy server local:
+Trình duyệt gửi `POST /api/simulate`, FastAPI chạy bộ lập lịch sự kiện rời rạc rồi trả JSON. DATA, ACK, mất gói và timer trong mô phỏng là **sự kiện nội bộ**, không phải TCP segment trên mạng.
 
-```powershell
-.\.venv\Scripts\python.exe -m uvicorn ccsim.web:app --host 127.0.0.1 --port 8000
-```
+## Phần 1: HTTP và API
 
-Trong terminal khác, gọi API (tên trường đúng là `packet_count`, không phải `packets`):
-
-```powershell
-curl.exe -v -X POST http://127.0.0.1:8000/api/simulate `
-  -H "Content-Type: application/json" `
-  -d '{"algorithm":"compare","scenario":"single-loss","packet_count":100,"seed":7}'
-```
-
-Kiểm tra cổng trên Windows:
-
-```powershell
-Get-NetTCPConnection -LocalPort 8000 -State Listen
-```
-
-Hoặc trong Linux/WSL:
+### 1.1 Request, response và cổng lắng nghe
 
 ```bash
-ss -ltnp | grep ':8000'
+curl -v -X POST http://localhost:8080/api/simulate -H "Content-Type: application/json" -d '{"algorithm":"compare","scenario":"single-loss","packet_count":100,"seed":7}' -o network/response.json
+docker run --rm --net=container:btl-tcp-lab-1 nicolaka/netshoot ss -ltn
 ```
 
-Giải thích: request line là `POST /api/simulate HTTP/1.1`; body JSON nên dùng `Content-Type: application/json`, không phải multipart. `Content-Length` là số byte của body được gửi; ghi giá trị thực tế từ `curl -v`. Request hợp lệ trả `200`; dữ liệu sai kiểu hoặc vượt giới hạn Pydantic trả `422`. `127.0.0.1` chỉ nhận kết nối loopback; để container/cloud nhận request từ ngoài container, Uvicorn bind `0.0.0.0`.
+Request line là `POST /api/simulate HTTP/1.1`. Body là JSON nên `Content-Type` là `application/json`. `Content-Length` là số byte của body. Uvicorn trong container bind `0.0.0.0:8000` để nhận được kết nối từ cổng đã publish.
 
-**Bằng chứng thực tế cần thêm:** dán output `curl -v` và `Get-NetTCPConnection`/`ss -ltnp`; ẩn thông tin nhạy cảm nếu có.
+Đo ngày 2026-12-24 (curl 8.18.0, kết nối qua `::1` cổng 8080):
 
-### Câu 2 — Origin và CORS
-
-Origin gồm scheme, host và port. Ví dụ `http://localhost:5173` và `http://localhost:8000` là hai origin do khác port. Tuy nhiên app hiện tại phục vụ cả UI lẫn API tại cùng origin `http://localhost:8000` (hoặc `http://localhost:8080` qua Compose), vì vậy browser không cần CORS cho luồng mặc định. Chưa có frontend dev server riêng hoặc cấu hình CORS để thử nghiệm tắt/bật.
-
-**Bằng chứng:** nếu giảng viên yêu cầu thí nghiệm CORS tách origin, cần dựng UI ở origin riêng, cấu hình backend cho phép đúng origin, rồi ghi nhận request preflight và kết quả trong DevTools. Không áp dụng mô tả này cho cấu hình same-origin đang chạy.
-
-### Câu 3 — Kiểm tra đầu vào và mã lỗi
-
-```powershell
-curl.exe -i -X POST http://127.0.0.1:8000/api/simulate `
-  -H "Content-Type: application/json" `
-  -d '{"algorithm":"compare","scenario":"single-loss","packet_count":999999,"seed":7}'
+```text
+> POST /api/simulate HTTP/1.1
+> Host: localhost:8080
+> Content-Type: application/json
+> Content-Length: 76
+< HTTP/1.1 200 OK
+< server: uvicorn
+< content-length: 67254
+< content-type: application/json
 ```
 
-`packet_count` hợp lệ từ 1 đến 500. Giá trị trên ngưỡng trả `422 Unprocessable Entity` kèm JSON mô tả lỗi validation; đây là phản hồi FastAPI/Pydantic, không làm dừng server.
+Listener bên trong container:
 
-**Bằng chứng thực tế cần thêm:** output `curl.exe -i` cho request lỗi và một request hợp lệ.
-
-### Câu 4 — Thời gian truyền và thời gian xử lý
-
-20 MB theo đơn vị thập phân tương đương 160 Mbit: lý tưởng mất 16 giây ở 10 Mbit/s hoặc 1.6 giây ở 100 Mbit/s, chưa tính protocol overhead và độ trễ. API mô phỏng không upload file 20 MB; request chỉ chứa cấu hình JSON nhỏ. Thời gian chạy mô phỏng cần đo riêng, không suy ra từ thời gian upload video trong tài liệu tham khảo.
-
-**Bằng chứng thực tế cần thêm:** đo request `/api/simulate` bằng DevTools hoặc `curl`, ghi cấu hình mô phỏng, thời gian request và môi trường đo.
-
-## Tuần 2: Docker và Compose
-
-### Câu 5 — Docker network
-
-Khởi chạy và xem container:
-
-```powershell
-docker compose up --build -d
-docker compose ps
-docker network ls
-docker network inspect <ten-project>_default
+```text
+State  Recv-Q Send-Q Local Address:Port  Peer Address:Port
+LISTEN 0      2048         0.0.0.0:8000       0.0.0.0:*
+LISTEN 0      4096      127.0.0.11:42581      0.0.0.0:*
 ```
 
-Compose hiện chỉ khai báo một service `tcp-lab`. Ghi lại subnet, gateway và IP container từ output thật. Nếu thuộc RFC 1918, giải thích đây là mạng private của bridge host; các host khác nhau có thể tái sử dụng dải IP vì chúng ở các mạng riêng biệt và được NAT/route độc lập.
+Uvicorn nghe ở `0.0.0.0:8000`. Dòng `127.0.0.11` là DNS nội bộ của Docker, không phải ứng dụng.
 
-**Bằng chứng thực tế cần thêm:** output `docker compose ps` và `docker network inspect`. Docker chưa được xác minh trong môi trường phát triển hiện tại.
-
-### Câu 6 — DNS nội bộ Docker
-
-Không có service riêng tên `frontend` và `backend` trong Compose hiện tại, nên lệnh phân giải `backend` từ container frontend **không áp dụng**. Nếu cần minh họa DNS nội bộ, phải bổ sung kiến trúc nhiều service trước, không giả lập output.
-
-Trong cấu hình hiện tại, kiểm tra container:
-
-```powershell
-docker compose exec tcp-lab python -c "import socket; print(socket.gethostbyname('localhost'))"
-docker compose exec tcp-lab python -c "from urllib.request import urlopen; print(urlopen('http://127.0.0.1:8000/health').read().decode())"
-```
-
-`localhost` trong container trỏ về chính container đó.
-
-### Câu 7 — JavaScript và reverse proxy
-
-HTML/CSS/JavaScript được tải về và chạy trong trình duyệt người dùng. Compose hiện không dùng Nginx; Uvicorn/FastAPI phục vụ trực tiếp UI tĩnh và API cùng origin. Vì vậy không có proxy route riêng `/api/` tới service backend khác và không phát sinh CORS ở luồng mặc định.
-
-### Câu 8 — Publish port, NAT và bind address
-
-Compose ánh xạ `${HOST_PORT:-8080}:8000`. Trên Linux, có thể xem luật NAT bằng:
+### 1.2 Kiểm tra đầu vào
 
 ```bash
-docker compose ps
-sudo iptables -t nat -L -n -v
+curl -i -X POST http://localhost:8080/api/simulate -H "Content-Type: application/json" -d '{"packet_count":999999}'
 ```
 
-Docker Desktop trên Windows dùng lớp mạng ảo của Docker Desktop; không nhất thiết thấy cùng luật iptables trên host Windows. Container phải bind `0.0.0.0:8000`; bind `127.0.0.1:8000` chỉ nhận kết nối loopback nội bộ container, nên publish port/health check từ bên ngoài container có thể thất bại.
+`packet_count` hợp lệ từ 1 đến 500. Vượt giới hạn, FastAPI/Pydantic trả `422` kèm JSON mô tả lỗi, server vẫn chạy.
 
-**Bằng chứng thực tế cần thêm:** output `docker compose ps`, kiểm tra listener bên trong container và luật NAT trên nền tảng Linux nếu dùng Linux.
+Kết quả ngày 2026-12-24:
 
-### Câu 9 — Bắt gói Docker Bridge
+```text
+HTTP/1.1 422 Unprocessable Entity
+server: uvicorn
+content-type: application/json
+{"detail":[{"type":"less_than_equal","loc":["body","packet_count"],"msg":"Input should be less than or equal to 500","input":999999,"ctx":{"le":500}}]}
+```
 
-Trên Linux có thể tìm bridge rồi bắt gói trong lúc chạy mô phỏng:
+## Phần 2: Docker
+
+### 2.1 Docker network
+
+| Thành phần | Giá trị |
+|---|---|
+| Subnet | 172.18.0.0/16 |
+| Gateway | 172.18.0.1 |
+| Container `tcp-lab` | 172.18.0.2 |
+
+Subnet thuộc dải private 172.16.0.0/12 (RFC 1918). Các host khác nhau có thể dùng trùng dải này vì mỗi bridge là một mạng riêng, ra ngoài qua NAT. Địa chỉ có thể đổi khi tạo lại network.
+
+`docker network inspect btl_default` ngày 2026-12-24:
+
+```text
+"Subnet": "172.18.0.0/16",
+"Gateway": "172.18.0.1"
+"IPv4Address": "172.18.0.2/16",
+```
+
+### 2.2 Publish port, NAT và bind address
+
+Compose ánh xạ `${HOST_PORT:-8080}:8000`. Docker Desktop chạy trong lớp mạng ảo riêng, nên host Windows/WSL không nhất thiết thấy luật NAT. Nếu container chỉ bind `127.0.0.1:8000`, health check (chạy bên trong container) vẫn qua, nhưng truy cập từ cổng publish sẽ thất bại.
+
+`docker compose ps` ngày 2026-12-24:
+
+```text
+NAME           SERVICE  STATUS        PORTS
+btl-tcp-lab-1  tcp-lab  Up (healthy)  0.0.0.0:8080->8000/tcp, [::]:8080->8000/tcp
+```
+
+### 2.3 Bắt gói trong network của container
+
+Cửa sổ 1:
 
 ```bash
-docker network inspect <ten-project>_default
-ip link
-sudo tcpdump -i br-<bridge-id> -w network/week2.pcapng 'tcp port 8000'
+docker run --rm --net=container:btl-tcp-lab-1 -v "$PWD/network":/cap nicolaka/netshoot tcpdump -Z root -i eth0 -U -w /cap/week2.pcap 'tcp port 8000'
 ```
 
-Lọc trong Wireshark bằng `tcp.port == 8000`. Có thể quan sát kết nối TCP giữa client/proxy và container; nếu không mã hóa trên bridge, HTTP request/response có thể đọc được. Đây là request HTTP thật từ browser tới API. Nó không phải các DATA/ACK TCP segment giả lập trong `ccsim`.
+Cửa sổ 2:
 
-**Bằng chứng:** lưu capture thật tại `network/week2.pcapng`, kèm ảnh Wireshark đã lọc. Chưa có file capture trong repo.
+```bash
+curl -A "demo-test" -X POST http://localhost:8080/api/simulate -H "Content-Type: application/json" -d '{"scenario":"single-loss"}' -o /dev/null
+```
 
-## Tuần 3: Cloud, TLS và phân tích mạng
+File capture được mở bằng Wireshark và lưu thành `network/week2.pcapng`, gồm bắt tay TCP, HTTP POST và response JSON. Đây là lưu lượng HTTP thật, khác với DATA/ACK giả lập. Lệnh dùng User-Agent chung để không đưa mã sinh viên vào request.
 
-Service Render đã deploy và được xác minh ngày **2026-12-23**:
+**Kết quả** (`network/week2.pcapng`, ngày 2026-12-24, 20 gói, thời gian tính từ gói đầu):
 
-- App: `https://tcp-tahoe-reno-demo.onrender.com`
-- Health: `https://tcp-tahoe-reno-demo.onrender.com/health`
-- API: `POST https://tcp-tahoe-reno-demo.onrender.com/api/simulate`
-- Plan: Render Free; service có thể spin down khi idle.
-- `GET /health` trả HTTP 200 và `{"status":"ok"}`.
-- `POST /api/simulate` với `packet_count=100`, `seed=7`, `single-loss` trả HTTP 200; Tahoe/Reno đều có 1500 ms, 0.5333 Mbit/s, 1 retransmission, 0 timeout.
-- Gửi `packet_count=999999` trả HTTP 422 với JSON `detail` báo giới hạn tối đa 500; response có `x-render-origin-server: uvicorn`.
+| Gói | Thời gian (ms) | Hướng | Nội dung |
+|---|---:|---|---|
+| 1–3 | 0–0.34 | 172.18.0.1:35558 ↔ 172.18.0.2:8000 | SYN, SYN-ACK, ACK |
+| 4 | 1.23 | client → server | `POST /api/simulate`, body 26 byte |
+| 6 | 12.20 | server → client | `HTTP/1.1 200 OK`, content-length 67254 |
+| 8–17 | 12.86–13.17 | server → client | Body JSON chia thành nhiều gói, client gửi ACK |
+| 18–20 | 13.59–13.89 | hai chiều | FIN, FIN, ACK đóng kết nối |
 
-### Câu 10 — DNS công khai
+Phía client trong capture là 172.18.0.1 (gateway của bridge), không phải địa chỉ `localhost` mà curl gọi. Container được gọi trực tiếp bằng IP nên không có truy vấn DNS. Từ lúc gửi request đến header response khoảng 11 ms. Body 67254 byte đi thành các khối 7240, 7240, 14480, 14480 và 23814 byte; các khối này lớn hơn một segment Ethernet thông thường, nhiều khả năng do capture thấy dữ liệu trước khi được chia nhỏ (segmentation offload).
 
-Đo bằng `Resolve-DnsName tcp-tahoe-reno-demo.onrender.com -Type A` trên Windows ngày 2026-12-23:
+Header `200 OK` nằm ở gói 6; Wireshark gắn nhãn HTTP ở gói 16 vì đó là gói cuối sau khi ghép đủ body.
+
+![Capture week2 trong Wireshark](network/week2_public.png)
+
+Capture PCAPNG gốc được giữ trong bản làm việc cá nhân, không đưa lên repo công khai vì payload của request cũ có chứa mã định danh trong User-Agent.
+
+## Phần 3: Cloud
+
+URL: `https://tcp-tahoe-reno-demo.onrender.com` (Render Free, có thể spin down khi idle). Kiểm tra ngày 2026-12-23:
+
+- `GET /health` trả 200, `{"status":"ok"}`.
+- `POST /api/simulate` (100 gói, seed 7, single-loss) trả 200. Tahoe và Reno đều 1500 ms, 0.5333 Mbit/s, 1 retransmission, 0 timeout.
+- `packet_count=999999` trả 422 JSON từ FastAPI. Header có `Content-Type: application/json`, `Server: cloudflare`, `x-render-origin-server: uvicorn`.
+
+### 3.1 DNS công khai
+
+`Resolve-DnsName tcp-tahoe-reno-demo.onrender.com -Type A`, ngày 2026-12-23:
 
 ```text
 tcp-tahoe-reno-demo.onrender.com  CNAME  TTL 41
@@ -150,55 +155,97 @@ gcp-us-west1-1.origin.onrender.com.cdn.cloudflare.net  A  TTL 253  216.24.57.18
 gcp-us-west1-1.origin.onrender.com.cdn.cloudflare.net  A  TTL 253  216.24.57.16
 ```
 
-Đây là hostname/IP edge CDN/proxy (Cloudflare/Render), không phải địa chỉ private container. DNS thay đổi theo thời gian/vị trí; chạy lại `dig`/`Resolve-DnsName` để lấy kết quả tại thời điểm nộp.
+Các IP này là của edge CDN/proxy, không phải IP private của container.
 
-### Câu 11 — TLS và ALPN
+### 3.2 TLS và ALPN
 
-```bash
-curl -v https://<service>.onrender.com/health
-```
+Đo bằng Python `ssl` ngày 2026-12-23: TLS 1.3, cipher `TLS_AES_256_GCM_SHA384`, ALPN `h2`, subject CN `onrender.com`, issuer Google Trust Services `WE1`, hiệu lực 2026-11-19 đến 2027-02-17. `curl.exe` trên Windows (Schannel) thương lượng HTTP/1.1. Kết nối mới cần khoảng 1 RTT cho TCP và 1 RTT cho TLS 1.3 trước khi gửi HTTP.
 
-Đo bằng Python `ssl` đã xác thực certificate ngày 2026-12-23: TLS 1.3, cipher `TLS_AES_256_GCM_SHA384`, ALPN `h2`, subject CN `onrender.com`, issuer Google Trust Services `WE1`, hiệu lực `2026-11-19 21:53:13 GMT` đến `2027-02-17 22:53:10 GMT`. `curl.exe -v` trên Windows Schannel thương lượng HTTP/1.1 trong lần gọi curl; ALPN phụ thuộc client/proxy. Với kết nối mới thông thường, TCP handshake tốn khoảng 1 RTT và TLS 1.3 handshake thêm khoảng 1 RTT trước HTTP; session resumption, TLS early data và cách đo có thể làm thay đổi diễn giải.
-
-### Câu 12 — CORS trên Cloud
-
-Nếu UI và API cùng được phục vụ bởi một Web Service/hostname như thiết kế hiện tại, browser dùng same-origin và không cần CORS. Nếu sau này tách thành hai hostname, phải cấu hình CORS cho đúng origin frontend và kiểm tra preflight OPTIONS. Chưa có cấu hình CORS cross-origin trong app.
-
-### Câu 13 — Đo pha DNS/TCP/TLS/TTFB
+### 3.3 Thời gian các pha, warm và sau idle
 
 ```bash
-curl -o /dev/null -s -w 'dns=%{time_namelookup} connect=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total}\n' https://<service>.onrender.com/health
+curl -o /dev/null -s -w 'dns=%{time_namelookup} connect=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total}\n' https://tcp-tahoe-reno-demo.onrender.com/health
 ```
 
-Đo hai request warm ngày 2026-12-23 trên Windows; các trường là giây tích lũy từ lúc bắt đầu:
+Hai mẫu warm ngày 2026-12-23 (giây, tích lũy):
 
 ```text
 sample 1: dns=0.047585 connect=0.136643 tls=0.481042 ttfb=0.811678 total=0.811865 http=200
 sample 2: dns=0.039875 connect=0.205246 tls=0.457379 ttfb=0.694719 total=0.694882 http=200
 ```
 
-Ước lượng pha từ sample 1: DNS 0.047585 s; TCP `connect - namelookup` = 0.089058 s; TLS `appconnect - connect` = 0.344399 s; chờ response sau TLS `starttransfer - appconnect` = 0.330636 s. Sample 2: DNS 0.039875 s; TCP 0.165371 s; TLS 0.252133 s; sau TLS 0.237340 s. Đây là hai mẫu warm, không đại diện cold start. Khi mở URL sau idle, Render hiển thị trang spin-up; cần đo lại cold request cùng output để so sánh định lượng.
+| Pha (giây) | Mẫu 1 | Mẫu 2 |
+|---|---:|---:|
+| DNS | 0.047585 | 0.039875 |
+| TCP | 0.089058 | 0.165371 |
+| TLS | 0.344399 | 0.252133 |
+| Chờ response sau TLS | 0.330636 | 0.237340 |
 
-### Câu 14 — Giới hạn và nguồn lỗi
+**Đo sau idle, ngày 2026-12-24** (5 request liên tiếp, `network/idle_vs_warm.txt`):
 
-`packet_count` tối đa 500; request vượt giới hạn trả 422 từ FastAPI/Pydantic, thường có body JSON `detail`. Lỗi từ edge/proxy có thể là 413/502/504 và có định dạng/header khác, nhưng cần đối chiếu response headers/body với log Render để xác định nguồn. Không khẳng định lỗi proxy nếu chưa thu được bằng chứng.
-
-Request vượt ngưỡng thật đã trả 422 JSON từ FastAPI; header gồm `Content-Type: application/json`, `Server: cloudflare` và `x-render-origin-server: uvicorn`. Lỗi này do ứng dụng validation. Chưa lưu log dashboard cùng thời điểm; lỗi 502/504/413 từ proxy cần được thử nghiệm riêng nếu muốn phân tích.
-
-### Câu 15 — Bắt gói khi gọi Cloud
-
-```bash
-sudo tcpdump -i <interface> -w network/week3.pcapng 'port 53 or port 443'
+```text
+dns=0.058352 connect=0.292748 tls=0.416817 ttfb=1.378377 total=3.996285 http=502
+dns=0.007697 connect=0.043356 tls=0.082629 ttfb=17.382147 total=17.382253 http=200
+dns=0.018226 connect=0.081321 tls=0.145422 ttfb=0.791887 total=0.791981 http=200
+dns=0.011466 connect=1.064518 tls=5.513680 ttfb=5.727069 total=5.727117 http=200
+dns=0.171335 connect=0.048536 tls=0.176366 ttfb=0.478340 total=0.478392 http=200
 ```
 
-Trong Wireshark, lọc DNS và TLS ClientHello/ServerHello; ghi SNI nếu capture thấy được. HTTPS mã hóa payload HTTP nên người nghe lén thường không đọc được JSON mô phỏng. DNS/SNI có thể bị ẩn một phần nếu dùng DoH/DoT hoặc ECH, vì vậy chỉ mô tả những gì capture thực tế cho thấy.
+| Request | HTTP | DNS | TCP | TLS | Chờ server (ttfb − tls) | Tổng |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 | 502 | 0.058 | 0.234 | 0.124 | 0.962 | 3.996 |
+| 2 | 200 | 0.008 | 0.036 | 0.039 | 17.300 | 17.382 |
+| 3 | 200 | 0.018 | 0.063 | 0.064 | 0.646 | 0.792 |
+| 4 | 200 | 0.011 | 1.053 | 4.449 | 0.213 | 5.727 |
+| 5 | 200 | 0.171 | * | * | 0.302 | 0.478 |
 
-**Bằng chứng:** cần deploy URL thật, capture `network/week3.pcapng` và ảnh Wireshark. Hiện chưa có URL hoặc capture Cloud trong repo.
+\* Mẫu 5 có `connect` nhỏ hơn `dns` nên không tách được pha TCP và TLS một cách tin cậy.
 
-## Tình trạng bằng chứng cần hoàn tất
+**Nhận xét:** request 1 trả 502 và request 2 phải chờ khoảng 17.3 s ở pha chờ server, trong khi DNS, TCP, TLS của request 2 đều dưới 0.05 s. Log Render cho thấy Uvicorn vừa khởi động (06:40:25 PM, cổng 10000) và trả `GET /health` 200 lúc 06:40:29 PM. Các dấu hiệu này phù hợp với cold start: độ trễ nằm ở pha chờ server. Mã 502 nhiều khả năng do proxy trả về khi dịch vụ chưa sẵn sàng, nhưng phép đo không lưu header nên chưa xác nhận được. Request 4 chậm ở pha TCP và TLS, là pha kết nối chứ không phải pha chờ server.
 
-- [ ] Tuần 1: lưu output HTTP raw và listener; nếu cần, ảnh thí nghiệm CORS.
-- [ ] Tuần 2: build/run Docker; network inspect; capture `network/week2.pcapng`.
-- [x] Tuần 3: URL Render/health, DNS, TLS, API hợp lệ và validation đã được xác minh.
-- [ ] Tuần 3: đo cold-vs-warm có thời gian cold cụ thể; capture `network/week3.pcapng`.
-- [ ] Không thay các mục checklist bằng output ước đoán hoặc output mẫu.
+![Log Render](network/render_log.png)
+
+### 3.4 Bắt gói khi gọi Cloud
+
+Bắt trên Wi-Fi bằng Wireshark trong lúc gọi `curl.exe -4 -v .../health`, chỉ xuất các gói liên quan thành `network/week3.pcapng`. HTTPS mã hóa nội dung HTTP; người nghe trên đường vẫn thấy được IP, cổng, kích thước, thời điểm gói, và có thể thấy truy vấn DNS (trừ khi dùng DoH/DoT) và SNI (trừ khi dùng ECH).
+
+**Kết quả** (`network/week3.pcapng`, ngày 2026-12-24, 24 gói, thời gian tính từ gói đầu):
+
+| Gói | Thời gian (ms) | Nội dung |
+|---|---:|---|
+| 1–3 | 0–1055 | DNS query A, gửi 3 lần tới DNS resolver cục bộ (cùng ID 0xa676) |
+| 4 | 1062 | DNS response: 2 CNAME và 2 bản ghi A |
+| 5–7 | 1122–1147 | SYN, SYN-ACK, ACK tới 216.24.57.16:443 |
+| 8 | 1174 | ClientHello, SNI `tcp-tahoe-reno-demo.onrender.com`, ALPN `http/1.1` |
+| 9 | 1235 | ServerHello: TLS 1.3, `TLS_AES_256_GCM_SHA384`; Change Cipher Spec |
+| 10–21 | 1235–1551 | Dữ liệu mã hóa và ACK |
+| 22–24 | 1552–1639 | FIN, FIN, ACK đóng kết nối |
+
+Chuỗi CNAME đi qua `gcp-us-west1-1.origin.onrender.com` đến `gcp-us-west1-1.origin.onrender.com.cdn.cloudflare.net`. Từ query đầu tiên đến response mất khoảng 1.06 s, do client phải gửi lại query. RTT đo từ SYN đến SYN-ACK khoảng 25 ms. Gói 14 và 19 được Wireshark đánh dấu là truyền lại từ phía server (gói 14 là spurious); kết nối vẫn hoàn tất.
+
+Gói 14 gửi lại dữ liệu của gói 10 dù client đã ACK (gói 11); gói 19 lặp lại gói 18.
+
+TTL trong response này là 300 và 17 giây (hai CNAME), 168 giây (hai bản ghi A). ServerHello ghi `Version: TLS 1.2` là trường tương thích cũ; phiên bản thực tế là TLS 1.3, nằm trong extension `supported_versions` (0x0304).
+
+Nội dung HTTP đã được mã hóa, nhưng tên miền vẫn lộ qua DNS và SNI.
+
+Ảnh chụp đã lược bỏ địa chỉ IP/MAC của mạng cục bộ:
+
+![Danh sách gói](network/week3_public.png)
+![DNS response](network/week3_dns_public.png)
+![ServerHello](network/week3_tls_public.png)
+
+PCAPNG gốc không được đưa lên repo công khai vì chứa địa chỉ IP/MAC của thiết bị và mạng nội bộ.
+
+## Tình trạng bằng chứng
+
+- [x] Output HTTP, 422 và listener
+- [x] Output compose ps
+- [x] Output network inspect
+- [x] `network/week2.pcapng`
+- [x] Ảnh Wireshark của week2
+- [x] URL, health, DNS, TLS, API và validation trên Cloud
+- [x] Số đo sau idle và log Render
+- [x] `network/week3.pcapng` và ảnh
+
+Các dấu kiểm ghi nhận bằng chứng đã được thu thập và lưu cục bộ. Repo công khai chỉ chứa ảnh đã lược bỏ thông tin mạng cục bộ; không chứa PCAPNG gốc.

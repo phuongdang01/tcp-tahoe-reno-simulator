@@ -11,7 +11,7 @@
 
 ### 0:00–1:00 — Mục tiêu và kiến trúc
 
-Giới thiệu vấn đề: quan sát cách TCP congestion control phản ứng với mất gói. Chỉ vào sơ đồ và mô tả luồng: browser → HTTP(S) → FastAPI → bộ mô phỏng sự kiện rời rạc → JSON → browser. Nhấn mạnh HTTP/TCP giữa browser và server là kết nối thật; DATA/ACK của Tahoe/Reno trong mô hình là sự kiện nội bộ, không phải gói TCP kernel.
+Giới thiệu vấn đề: quan sát cách TCP congestion control phản ứng với mất gói. Chỉ vào sơ đồ và mô tả luồng: browser → HTTP(S) → một service FastAPI (phục vụ cả giao diện và API) → bộ mô phỏng sự kiện rời rạc → JSON → browser. UI và API cùng origin nên luồng hiện tại không cần CORS. Nhấn mạnh HTTP/TCP giữa browser và server là kết nối thật; DATA/ACK của Tahoe/Reno trong mô hình là sự kiện nội bộ, không phải gói TCP kernel.
 
 ### 1:00–2:00 — Cấu hình demo
 
@@ -48,7 +48,7 @@ Mở `/docs`, giới thiệu `GET /health` và `POST /api/simulate`. Có thể g
 
 ### 8:00–9:00 — Phân tích mạng
 
-Mở `NETWORK.md` và sơ đồ. Chỉ ra bằng chứng đã thu thập thật: HTTP request/response, Docker bridge nếu có, DNS/TLS/HTTPS nếu đã deploy. Phân biệt traffic thật với sự kiện giả lập. Không trình bày mục checklist chưa có output/capture như thể đã thực hiện.
+Mở `NETWORK.md` và sơ đồ. Giải thích ứng dụng là một service cùng origin: trình duyệt gọi API của cùng ứng dụng; không có frontend/backend tách rời hoặc cấu hình CORS trong luồng demo. Chỉ trình bày bằng chứng mạng đã thu thập thật, như HTTP request/response local, thông tin Docker network và DNS/TLS của URL Render. Phân biệt traffic thật với sự kiện giả lập; không trình bày capture hoặc phép đo chưa thực hiện như thể đã có.
 
 ### 9:00–10:00 — Giới hạn và kết luận
 

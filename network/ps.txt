@@ -1,0 +1,2 @@
+NAME            IMAGE         COMMAND                  SERVICE   CREATED       STATUS                   PORTS
+btl-tcp-lab-1   btl-tcp-lab   "sh -c 'uvicorn ccsi…"   tcp-lab   2 hours ago   Up 2 minutes (healthy)   0.0.0.0:8080->8000/tcp, [::]:8080->8000/tcp
