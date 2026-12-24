@@ -1,4 +1,4 @@
-# NETWORK.md — Phân tích mạng cho TCP Tahoe & Reno (T6)
+# NETWORK.md - Phân tích mạng cho TCP Tahoe & Reno (T6)
 
 ## Khái niệm cơ bản
 
@@ -237,7 +237,7 @@ Nội dung HTTP đã được mã hóa, nhưng tên miền vẫn lộ qua DNS v�
 
 PCAPNG gốc không được đưa lên repo công khai vì chứa địa chỉ IP/MAC của thiết bị và mạng nội bộ.
 
-## Tình trạng bằng chứng
+## Bằng chứng
 
 - [x] Output HTTP, 422 và listener
 - [x] Output compose ps

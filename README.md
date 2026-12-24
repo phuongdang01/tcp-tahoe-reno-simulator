@@ -1,6 +1,6 @@
-# Mô phỏng TCP Tahoe và Reno (đề T6)
+# Mô phỏng TCP Tahoe và Reno (đề 6)
 
-Đề tài T6 — Học phần Mạng máy tính
+Đề tài 6 - Học phần Mạng máy tính
 
 Ứng dụng web mô phỏng cách TCP Tahoe và Reno điều khiển cửa sổ tắc nghẽn khi mất gói và timeout. Đây là mô phỏng ở tầng ứng dụng bằng bộ lập lịch sự kiện rời rạc, không thay đổi TCP của hệ điều hành.
 
@@ -9,6 +9,8 @@
 - Mã nguồn: <https://github.com/phuongdang01/tcp-tahoe-reno-simulator>
 
 ![Giao diện ứng dụng](docs/screenshot.png)
+
+Ảnh giao diện các kịch bản: [kênh sạch](docs/screenshot-clean.png), [mất cụm gói](docs/screenshot-burst-loss.png), [mất ngẫu nhiên](docs/screenshot-random-loss.png).
 
 ## Kiến trúc
 
@@ -96,10 +98,10 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/simulate -ContentT
 
 ## Tài liệu
 
-- [NETWORK.md](NETWORK.md) — phân tích mạng và bằng chứng.
-- [docs/demo-script.md](docs/demo-script.md) — kịch bản bảo vệ.
-- [results/summary.csv](results/summary.csv) — kết quả benchmark.
+- [NETWORK.md](NETWORK.md) - phân tích mạng và bằng chứng.
+- [docs/demo-script.md](docs/demo-script.md) - kịch bản bảo vệ.
+- [results/summary.csv](results/summary.csv) - kết quả benchmark.
 
 ## Sử dụng công cụ AI
 
-Dự án có sử dụng công cụ AI (Claude) để hỗ trợ cài đặt Docker/WSL, kiểm tra kết quả và soạn tài liệu (`README.md`, `NETWORK.md`, sơ đồ kiến trúc).
+Dự án có sử dụng công cụ AI (Claude, Gemini) để hỗ trợ cài đặt Docker/WSL, kiểm tra kết quả và soạn tài liệu (`README.md`, `NETWORK.md`, sơ đồ kiến trúc).
