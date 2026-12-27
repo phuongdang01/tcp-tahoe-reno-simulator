@@ -34,7 +34,7 @@ form.addEventListener("submit", async (event) => {
   runButton.firstElementChild.textContent = "Đang mô phỏng…";
 
   const data = Object.fromEntries(new FormData(form).entries());
-  for (const key of ["packet_count", "seed", "one_way_delay_ms", "rto_ms"]) {
+  for (const key of ["packet_count", "seed", "one_way_delay_ms", "rto_ms", "initial_cwnd", "initial_ssthresh"]) {
     data[key] = Number(data[key]);
   }
   data.data_loss_probability = Number(data.data_loss_probability);

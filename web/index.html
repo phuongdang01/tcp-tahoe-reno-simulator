@@ -63,7 +63,16 @@
                 <input id="rto_ms" name="rto_ms" type="number" min="1" value="500" />
               </div>
             </div>
-
+            <div class="field-grid">
+              <div>
+                <label class="field-label" for="initial_cwnd">cwnd ban đầu</label>
+                <input id="initial_cwnd" name="initial_cwnd" type="number" min="1" max="100" value="1" />
+              </div>
+              <div>
+                <label class="field-label" for="initial_ssthresh">ssthresh ban đầu</label>
+                <input id="initial_ssthresh" name="initial_ssthresh" type="number" min="2" max="1000" value="16" />
+              </div>
+            </div>
             <div id="random-options" class="field-grid random-options" hidden>
               <div>
                 <label class="field-label" for="data_loss_probability">Mất DATA (0–0.5)</label>
