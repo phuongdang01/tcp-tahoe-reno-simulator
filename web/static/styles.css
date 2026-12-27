@@ -119,3 +119,4 @@ footer span:first-child { color: #9eb0bd; }
   th, td { padding: 8px 7px; }
   footer { padding-right: 16px; padding-left: 16px; }
 }
+.chart-line-tahoe-threshold, .chart-line-reno-threshold { fill: none; }
